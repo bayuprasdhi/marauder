@@ -250,16 +250,41 @@ Object.keys(tabNames).forEach((k,i)=>{
 
 function val(id){return document.getElementById(id).value.trim();}
 
-// ---------- Serial controller ----------
-let port, writer, reader, keepReading=false, lineBuf="";
+// ---------- Koneksi: WebUSB (CP210x) ----------
+// Android kebanyakan belum dukung Web Serial API buat USB kabel, tapi WebUSB
+// didukung luas. Jadi kita ngomong langsung ke chip CP2102/CP2104 via WebUSB.
+const CP210X_IFC_ENABLE=0x00, CP210X_SET_BAUDRATE=0x1E, CP210X_SET_LINE_CTL=0x03,
+      CP210X_SET_MHS=0x07, CP210X_PURGE=0x12;
+let usbDevice=null, epIn=null, epOut=null, keepReading=false, lineBuf="";
 let activeAp = null; // {idx, ssid}
 
+async function ctrlOut(request, value, data){
+  await usbDevice.controlTransferOut({requestType:'vendor',recipient:'interface',request,value,index:0}, data);
+}
+
 async function connect(){
-  if(!("serial" in navigator)){ alert("Browser ini tidak dukung Web Serial. Pakai Chrome di Android."); return; }
+  if(!("usb" in navigator)){ alert("Browser ini tidak dukung WebUSB. Pakai Chrome di Android/desktop."); return; }
   try{
-    port = await navigator.serial.requestPort();
-    await port.open({baudRate:115200});
-    writer = port.writable.getWriter();
+    usbDevice = await navigator.usb.requestDevice({filters:[
+      {vendorId:0x10C4}, // Silicon Labs CP210x
+      {vendorId:0x1A86}, // CH340
+      {vendorId:0x0403}  // FTDI
+    ]});
+    await usbDevice.open();
+    if(usbDevice.configuration===null) await usbDevice.selectConfiguration(1);
+    await usbDevice.claimInterface(0);
+    const alt = usbDevice.configuration.interfaces[0].alternates[0];
+    for(const ep of alt.endpoints){
+      if(ep.direction==='in') epIn = ep.endpointNumber;
+      if(ep.direction==='out') epOut = ep.endpointNumber;
+    }
+    await ctrlOut(CP210X_IFC_ENABLE, 1);
+    await ctrlOut(CP210X_PURGE, 0x0003);
+    const buf = new ArrayBuffer(4);
+    new DataView(buf).setUint32(0, 115200, true);
+    await ctrlOut(CP210X_SET_BAUDRATE, 0, buf);
+    await ctrlOut(CP210X_SET_LINE_CTL, 0x0800); // 8N1
+    await ctrlOut(CP210X_SET_MHS, 0x0303); // DTR+RTS on
     document.getElementById('dot').classList.add('on');
     document.getElementById('connectBtn').textContent="Terhubung";
     keepReading = true;
@@ -270,26 +295,26 @@ document.getElementById('connectBtn').onclick=connect;
 
 async function readLoop(){
   const decoder = new TextDecoder();
-  reader = port.readable.getReader();
   try{
     while(keepReading){
-      const {value, done} = await reader.read();
-      if(done) break;
-      lineBuf += decoder.decode(value, {stream:true});
-      let idx;
-      while((idx = lineBuf.indexOf("\n")) >= 0){
-        const line = lineBuf.slice(0, idx).replace(/\r/,"");
-        lineBuf = lineBuf.slice(idx+1);
-        if(line.trim()) handleLine(line);
+      const result = await usbDevice.transferIn(epIn, 64);
+      if(result.data && result.data.byteLength>0){
+        lineBuf += decoder.decode(result.data.buffer, {stream:true});
+        let idx;
+        while((idx = lineBuf.indexOf("\n")) >= 0){
+          const line = lineBuf.slice(0, idx).replace(/\r/,"");
+          lineBuf = lineBuf.slice(idx+1);
+          if(line.trim()) handleLine(line);
+        }
       }
     }
   }catch(e){ log("[err] "+e.message); }
 }
 
 async function sendCmd(cmd){
-  if(!writer){ alert("Belum connect ke board."); return; }
+  if(!usbDevice){ alert("Belum connect ke board."); return; }
   log("> "+cmd);
-  await writer.write(new TextEncoder().encode(cmd+"\n"));
+  await usbDevice.transferOut(epOut, new TextEncoder().encode(cmd+"\n"));
 }
 function withTarget(cmd){
   if(!activeAp){ alert("Pilih target dulu di tab Scan."); return; }
@@ -301,7 +326,7 @@ async function sendHtml(){
   if(!html){ alert("Isi HTML dulu."); return; }
   await sendCmd('sethtml');
   await new Promise(r=>setTimeout(r,200));
-  await writer.write(new TextEncoder().encode(html+"\n"));
+  await usbDevice.transferOut(epOut, new TextEncoder().encode(html+"\n"));
   log("[sent] HTML "+html.length+" bytes");
 }
 
