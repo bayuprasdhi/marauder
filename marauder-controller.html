@@ -253,8 +253,8 @@ function val(id){return document.getElementById(id).value.trim();}
 // ---------- Koneksi: WebUSB (CP210x) ----------
 // Android kebanyakan belum dukung Web Serial API buat USB kabel, tapi WebUSB
 // didukung luas. Jadi kita ngomong langsung ke chip CP2102/CP2104 via WebUSB.
-const CP210X_IFC_ENABLE=0x00, CP210X_SET_BAUDRATE=0x1E, CP210X_SET_LINE_CTL=0x03,
-      CP210X_SET_MHS=0x07, CP210X_PURGE=0x12;
+const CP210X_IFC_ENABLE=0x00, CP210X_SET_BAUDDIV=0x01, CP210X_SET_BAUDRATE=0x1E,
+      CP210X_SET_LINE_CTL=0x03, CP210X_SET_MHS=0x07, CP210X_PURGE=0x12;
 let usbDevice=null, epIn=null, epOut=null, keepReading=false, lineBuf="";
 let activeAp = null; // {idx, ssid}
 
@@ -280,11 +280,12 @@ async function connect(){
     }
     await ctrlOut(CP210X_IFC_ENABLE, 1);
     await ctrlOut(CP210X_PURGE, 0x0003);
+    try{ await ctrlOut(CP210X_SET_BAUDDIV, Math.round(0x384000/115200)); }catch(e){} // cadangan chip lama
     const buf = new ArrayBuffer(4);
     new DataView(buf).setUint32(0, 115200, true);
     await ctrlOut(CP210X_SET_BAUDRATE, 0, buf);
     await ctrlOut(CP210X_SET_LINE_CTL, 0x0800); // 8N1
-    await ctrlOut(CP210X_SET_MHS, 0x0303); // DTR+RTS on
+    await ctrlOut(CP210X_SET_MHS, 0x0300); // DTR+RTS off (hindari auto-reset board)
     document.getElementById('dot').classList.add('on');
     document.getElementById('connectBtn').textContent="Terhubung";
     keepReading = true;
