@@ -279,8 +279,18 @@ async function ctrlOut(request, value, data){
   await usbDevice.controlTransferOut({requestType:'vendor',recipient:'interface',request,value,index:0}, data);
 }
 
+async function disconnect(){
+  keepReading = false;
+  await new Promise(r=>setTimeout(r,150)); // kasih waktu readLoop lama berhenti total
+  try{ if(usbDevice){ await usbDevice.close(); } }catch(e){}
+  usbDevice=null; epIn=null; epOut=null; lineBuf="";
+  document.getElementById('dot').classList.remove('on');
+  document.getElementById('connectBtn').textContent="Connect";
+}
+
 async function connect(){
   if(!("usb" in navigator)){ alert("Browser ini tidak dukung WebUSB. Pakai Chrome di Android/desktop."); return; }
+  await disconnect(); // pastikan gak ada koneksi/readLoop lama yang masih nyala
   try{
     usbDevice = await navigator.usb.requestDevice({filters:[
       {vendorId:0x10C4}, // Silicon Labs CP210x
