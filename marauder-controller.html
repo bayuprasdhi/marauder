@@ -321,7 +321,9 @@ async function readLoop(){
     while(keepReading){
       const result = await usbDevice.transferIn(epIn, 64);
       if(result.data && result.data.byteLength>0){
-        lineBuf += decoder.decode(result.data.buffer, {stream:true});
+        const chunk = decoder.decode(result.data.buffer, {stream:true});
+        log("[rx "+result.data.byteLength+"b] "+JSON.stringify(chunk));
+        lineBuf += chunk;
         let idx;
         while((idx = lineBuf.indexOf("\n")) >= 0){
           const line = lineBuf.slice(0, idx).replace(/\r/,"");
