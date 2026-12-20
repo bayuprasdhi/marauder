@@ -302,7 +302,7 @@ async function connect(){
     new DataView(buf).setUint32(0, 460800, true);
     await ctrlOut(CP210X_SET_BAUDRATE, 0, buf);
     await ctrlOut(CP210X_SET_LINE_CTL, 0x0800); // 8N1
-    await ctrlOut(CP210X_SET_MHS, 0x0300); // DTR+RTS off (hindari auto-reset board)
+    await ctrlOut(CP210X_SET_MHS, 0x0303); // DTR+RTS off (hindari auto-reset board)
     document.getElementById('dot').classList.add('on');
     document.getElementById('connectBtn').textContent="Terhubung";
     keepReading = true;
