@@ -228,9 +228,9 @@ textarea{width:100%;min-height:120px;background:var(--panel2);color:var(--text);
         <option value="19200">19200</option>
         <option value="38400">38400</option>
         <option value="57600">57600</option>
-        <option value="115200">115200</option>
+        <option value="115200" selected>115200</option>
         <option value="230400">230400</option>
-        <option value="460800" selected>460800</option>
+        <option value="460800">460800</option>
         <option value="921600">921600</option>
       </select>
       <button onclick="setBaud(+val('baudSel'))">Ganti Baud (tanpa connect ulang)</button>
@@ -267,25 +267,32 @@ Object.keys(tabNames).forEach((k,i)=>{
 
 function val(id){return document.getElementById(id).value.trim();}
 
-// ---------- Koneksi: WebUSB (CP210x) ----------
-// Android kebanyakan belum dukung Web Serial API buat USB kabel, tapi WebUSB
-// didukung luas. Jadi kita ngomong langsung ke chip CP2102/CP2104 via WebUSB.
-const CP210X_IFC_ENABLE=0x00, CP210X_SET_BAUDDIV=0x01, CP210X_SET_BAUDRATE=0x1E,
-      CP210X_SET_LINE_CTL=0x03, CP210X_SET_MHS=0x07, CP210X_PURGE=0x12;
+// ---------- Koneksi: WebUSB CP210x, sesuai referensi esptool.js (ESP32-DevKitC) ----------
+// Kunci bedanya dari percobaan sebelumnya: recipient HARUS 'device' (bukan 'interface'),
+// dan baud diset pakai command legacy SET_BAUDDIV (bukan SET_BAUDRATE+buffer).
 let usbDevice=null, epIn=null, epOut=null, keepReading=false, lineBuf="";
 let activeAp = null; // {idx, ssid}
 
-async function ctrlOut(request, value, data){
-  await usbDevice.controlTransferOut({requestType:'vendor',recipient:'interface',request,value,index:0}, data);
+async function ctrlOut(request, value){
+  await usbDevice.controlTransferOut({requestType:'vendor', recipient:'device', request, value, index:0});
+}
+
+async function disconnect(){
+  keepReading = false;
+  await new Promise(r=>setTimeout(r,150));
+  try{ if(usbDevice){ await usbDevice.close(); } }catch(e){}
+  usbDevice=null; epIn=null; epOut=null; lineBuf="";
+  document.getElementById('dot').classList.remove('on');
+  document.getElementById('connectBtn').textContent="Connect";
 }
 
 async function connect(){
-  if(!("usb" in navigator)){ alert("Browser ini tidak dukung WebUSB. Pakai Chrome di Android/desktop."); return; }
+  if(!("usb" in navigator)){ alert("Browser ini tidak dukung WebUSB."); return; }
+  await disconnect();
   try{
     usbDevice = await navigator.usb.requestDevice({filters:[
-      {vendorId:0x10C4}, // Silicon Labs CP210x
-      {vendorId:0x1A86}, // CH340
-      {vendorId:0x0403}  // FTDI
+      {vendorId:0x10C4, productId:0xEA60},
+      {vendorId:0x10C4}
     ]});
     await usbDevice.open();
     if(usbDevice.configuration===null) await usbDevice.selectConfiguration(1);
@@ -295,14 +302,10 @@ async function connect(){
       if(ep.direction==='in') epIn = ep.endpointNumber;
       if(ep.direction==='out') epOut = ep.endpointNumber;
     }
-    await ctrlOut(CP210X_IFC_ENABLE, 1);
-    await ctrlOut(CP210X_PURGE, 0x0003);
-    try{ await ctrlOut(CP210X_SET_BAUDDIV, Math.round(0x384000/115200)); }catch(e){} // cadangan chip lama
-    const buf = new ArrayBuffer(4);
-    new DataView(buf).setUint32(0, 460800, true);
-    await ctrlOut(CP210X_SET_BAUDRATE, 0, buf);
-    await ctrlOut(CP210X_SET_LINE_CTL, 0x0800); // 8N1
-    await ctrlOut(CP210X_SET_MHS, 0x0300); // DTR+RTS off (hindari auto-reset board)
+    await ctrlOut(0x00, 0x01); // IFC_ENABLE
+    await ctrlOut(0x01, Math.round(0x384000/115200)); // SET_BAUDDIV, 115200
+    await ctrlOut(0x07, 0x0300); // SET_MHS: DTR+RTS OFF (jaga board gak ketahan reset)
+    log("[info] CP2102 siap di 115200");
     document.getElementById('dot').classList.add('on');
     document.getElementById('connectBtn').textContent="Terhubung";
     keepReading = true;
@@ -312,7 +315,7 @@ async function connect(){
 document.getElementById('connectBtn').onclick=connect;
 
 async function readLoop(){
-  const decoder = new TextDecoder('iso-8859-1');
+  const decoder = new TextDecoder();
   try{
     while(keepReading){
       const result = await usbDevice.transferIn(epIn, 64);
@@ -332,9 +335,7 @@ async function readLoop(){
 async function setBaud(baud){
   if(!usbDevice){ alert("Belum connect ke board."); return; }
   try{
-    const buf = new ArrayBuffer(4);
-    new DataView(buf).setUint32(0, baud, true);
-    await ctrlOut(CP210X_SET_BAUDRATE, 0, buf);
+    await ctrlOut(0x01, Math.round(0x384000/baud));
     log("[info] baud diganti ke "+baud+", coba ketik help lagi");
   }catch(e){ log("[err] "+e.message); }
 }
