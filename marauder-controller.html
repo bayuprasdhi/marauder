@@ -228,9 +228,9 @@ textarea{width:100%;min-height:120px;background:var(--panel2);color:var(--text);
         <option value="19200">19200</option>
         <option value="38400">38400</option>
         <option value="57600">57600</option>
-        <option value="115200" selected>115200</option>
+        <option value="115200">115200</option>
         <option value="230400">230400</option>
-        <option value="460800">460800</option>
+        <option value="460800" selected>460800</option>
         <option value="921600">921600</option>
       </select>
       <button onclick="setBaud(+val('baudSel'))">Ganti Baud (tanpa connect ulang)</button>
@@ -249,10 +249,6 @@ textarea{width:100%;min-height:120px;background:var(--panel2);color:var(--text);
 
 </main>
 
-<script type="module">
-import { serial } from "https://cdn.jsdelivr.net/npm/@cmuav/web-serial-polyfill@1.2.0/+esm";
-window.polySerial = serial;
-</script>
 <script>
 // ---------- Tab nav ----------
 const tabNames = {scan:"Scan",attack:"Attack",handshake:"Handshake",portal:"Evil Portal",foxhunt:"Foxhunt",csi:"CSI Motion",wardrive:"Wardrive",sniffer:"Sniffer",log:"Log"};
@@ -271,30 +267,42 @@ Object.keys(tabNames).forEach((k,i)=>{
 
 function val(id){return document.getElementById(id).value.trim();}
 
-// ---------- Koneksi: pakai library serial-polyfill (teruji, lewat WebUSB) ----------
-// Kode CP210x manual sebelumnya gak kompatibel sama chip di board ini (kemungkinan clone).
-// Ganti pakai library yang sudah teruji di banyak chip USB-UART (CP210x/CH340/FTDI/PL2303).
-let serialPort=null, writer=null, keepReading=false, lineBuf="";
+// ---------- Koneksi: WebUSB (CP210x) ----------
+// Android kebanyakan belum dukung Web Serial API buat USB kabel, tapi WebUSB
+// didukung luas. Jadi kita ngomong langsung ke chip CP2102/CP2104 via WebUSB.
+const CP210X_IFC_ENABLE=0x00, CP210X_SET_BAUDDIV=0x01, CP210X_SET_BAUDRATE=0x1E,
+      CP210X_SET_LINE_CTL=0x03, CP210X_SET_MHS=0x07, CP210X_PURGE=0x12;
+let usbDevice=null, epIn=null, epOut=null, keepReading=false, lineBuf="";
 let activeAp = null; // {idx, ssid}
 
-async function disconnect(){
-  keepReading = false;
-  await new Promise(r=>setTimeout(r,150));
-  try{ if(writer){ writer.releaseLock(); } }catch(e){}
-  try{ if(serialPort){ await serialPort.close(); } }catch(e){}
-  serialPort=null; writer=null; lineBuf="";
-  document.getElementById('dot').classList.remove('on');
-  document.getElementById('connectBtn').textContent="Connect";
+async function ctrlOut(request, value, data){
+  await usbDevice.controlTransferOut({requestType:'vendor',recipient:'interface',request,value,index:0}, data);
 }
 
 async function connect(){
-  if(!window.polySerial){ alert("Library belum siap, tunggu 1-2 detik lalu coba lagi."); return; }
-  await disconnect();
+  if(!("usb" in navigator)){ alert("Browser ini tidak dukung WebUSB. Pakai Chrome di Android/desktop."); return; }
   try{
-    serialPort = await window.polySerial.requestPort();
-    await serialPort.open({baudRate:115200});
-    writer = serialPort.writable.getWriter();
-    log("[info] port terbuka di 115200");
+    usbDevice = await navigator.usb.requestDevice({filters:[
+      {vendorId:0x10C4}, // Silicon Labs CP210x
+      {vendorId:0x1A86}, // CH340
+      {vendorId:0x0403}  // FTDI
+    ]});
+    await usbDevice.open();
+    if(usbDevice.configuration===null) await usbDevice.selectConfiguration(1);
+    await usbDevice.claimInterface(0);
+    const alt = usbDevice.configuration.interfaces[0].alternates[0];
+    for(const ep of alt.endpoints){
+      if(ep.direction==='in') epIn = ep.endpointNumber;
+      if(ep.direction==='out') epOut = ep.endpointNumber;
+    }
+    await ctrlOut(CP210X_IFC_ENABLE, 1);
+    await ctrlOut(CP210X_PURGE, 0x0003);
+    try{ await ctrlOut(CP210X_SET_BAUDDIV, Math.round(0x384000/115200)); }catch(e){} // cadangan chip lama
+    const buf = new ArrayBuffer(4);
+    new DataView(buf).setUint32(0, 460800, true);
+    await ctrlOut(CP210X_SET_BAUDRATE, 0, buf);
+    await ctrlOut(CP210X_SET_LINE_CTL, 0x0800); // 8N1
+    await ctrlOut(CP210X_SET_MHS, 0x0300); // DTR+RTS off (hindari auto-reset board)
     document.getElementById('dot').classList.add('on');
     document.getElementById('connectBtn').textContent="Terhubung";
     keepReading = true;
@@ -304,44 +312,38 @@ async function connect(){
 document.getElementById('connectBtn').onclick=connect;
 
 async function readLoop(){
-  const decoder = new TextDecoder();
-  const reader = serialPort.readable.getReader();
+  const decoder = new TextDecoder('iso-8859-1');
   try{
     while(keepReading){
-      const {value, done} = await reader.read();
-      if(done) break;
-      lineBuf += decoder.decode(value, {stream:true});
-      let idx;
-      while((idx = lineBuf.indexOf("\n")) >= 0){
-        const line = lineBuf.slice(0, idx).replace(/\r/,"");
-        lineBuf = lineBuf.slice(idx+1);
-        if(line.trim()) handleLine(line);
+      const result = await usbDevice.transferIn(epIn, 64);
+      if(result.data && result.data.byteLength>0){
+        lineBuf += decoder.decode(result.data.buffer, {stream:true});
+        let idx;
+        while((idx = lineBuf.indexOf("\n")) >= 0){
+          let line = lineBuf.slice(0, idx);
+          lineBuf = lineBuf.slice(idx+1);
+          line = line.replace(/\x1b\[[0-9;]*[A-Za-z]/g,"").replace(/[\r\x00-\x08\x0b-\x1f]/g,"");
+          if(line.trim()) handleLine(line);
+        }
       }
     }
   }catch(e){ log("[err] "+e.message); }
-  finally{ try{ reader.releaseLock(); }catch(e){} }
 }
 
 async function setBaud(baud){
-  log("[info] ganti baud: reconnect dulu dengan baud baru");
-  if(!serialPort) return;
-  await disconnect();
+  if(!usbDevice){ alert("Belum connect ke board."); return; }
   try{
-    serialPort = await window.polySerial.requestPort();
-    await serialPort.open({baudRate: baud});
-    writer = serialPort.writable.getWriter();
-    log("[info] port dibuka di "+baud);
-    document.getElementById('dot').classList.add('on');
-    document.getElementById('connectBtn').textContent="Terhubung";
-    keepReading = true;
-    readLoop();
+    const buf = new ArrayBuffer(4);
+    new DataView(buf).setUint32(0, baud, true);
+    await ctrlOut(CP210X_SET_BAUDRATE, 0, buf);
+    log("[info] baud diganti ke "+baud+", coba ketik help lagi");
   }catch(e){ log("[err] "+e.message); }
 }
 
 async function sendCmd(cmd){
-  if(!writer){ alert("Belum connect ke board."); return; }
+  if(!usbDevice){ alert("Belum connect ke board."); return; }
   log("> "+cmd);
-  await writer.write(new TextEncoder().encode(cmd+"\n"));
+  await usbDevice.transferOut(epOut, new TextEncoder().encode(cmd+"\n"));
 }
 function withTarget(cmd){
   if(!activeAp){ alert("Pilih target dulu di tab Scan."); return; }
@@ -353,7 +355,7 @@ async function sendHtml(){
   if(!html){ alert("Isi HTML dulu."); return; }
   await sendCmd('sethtml');
   await new Promise(r=>setTimeout(r,200));
-  await writer.write(new TextEncoder().encode(html+"\n"));
+  await usbDevice.transferOut(epOut, new TextEncoder().encode(html+"\n"));
   log("[sent] HTML "+html.length+" bytes");
 }
 
