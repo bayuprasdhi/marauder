@@ -302,6 +302,7 @@ async function connect(){
       if(ep.direction==='in') epIn = ep.endpointNumber;
       if(ep.direction==='out') epOut = ep.endpointNumber;
     }
+    log("[debug] endpoint IN="+epIn+" OUT="+epOut+" (total endpoint: "+alt.endpoints.length+")");
     await ctrlOut(0x00, 0x01); // IFC_ENABLE
     await ctrlOut(0x01, Math.round(0x384000/115200)); // SET_BAUDDIV, 115200
     await ctrlOut(0x07, 0x0300); // SET_MHS: DTR+RTS OFF (jaga board gak ketahan reset)
@@ -343,7 +344,10 @@ async function setBaud(baud){
 async function sendCmd(cmd){
   if(!usbDevice){ alert("Belum connect ke board."); return; }
   log("> "+cmd);
-  await usbDevice.transferOut(epOut, new TextEncoder().encode(cmd+"\n"));
+  try{
+    const res = await usbDevice.transferOut(epOut, new TextEncoder().encode(cmd+"\n"));
+    log("[debug] kirim status="+res.status+" bytesWritten="+res.bytesWritten);
+  }catch(e){ log("[err-write] "+e.message); }
 }
 function withTarget(cmd){
   if(!activeAp){ alert("Pilih target dulu di tab Scan."); return; }
