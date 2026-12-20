@@ -327,7 +327,7 @@ async function connect(){
 document.getElementById('connectBtn').onclick=connect;
 
 async function readLoop(){
-  const decoder = new TextDecoder();
+  const decoder = new TextDecoder('iso-8859-1');
   try{
     while(keepReading){
       const result = await usbDevice.transferIn(epIn, 64);
