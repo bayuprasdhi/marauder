@@ -2,526 +2,279 @@
 <html lang="id">
 <head>
 <meta charset="UTF-8">
-<title>Marauder Controller</title>
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="claude:search" content="Web-based controller for ESP32 Marauder firmware over USB serial. Lets you scan WiFi, run attacks, capture handshakes, run an evil portal, foxhunt, CSI motion detection and wardriving, all from a phone browser tab interface. Looks like a dark dashboard with tabs and a log console.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Marauder Web CLI</title>
 <style>
-:root{
-  --bg:#0f1115; --panel:#181b22; --panel2:#20242e; --text:#e6e8ec; --muted:#8b92a3;
-  --accent:#4fd1c5; --danger:#ff6b6b; --warn:#ffb648; --ok:#4fd17a; --border:#2a2f3a;
-  color-scheme: dark;
-  box-sizing:border-box;
-  padding-top: env(safe-area-inset-top,0px);
-  padding-bottom: env(safe-area-inset-bottom,0px);
-}
-@media (prefers-color-scheme: light){
-  :root:not([data-theme="dark"]){
-    --bg:#f4f5f7; --panel:#ffffff; --panel2:#eef0f3; --text:#1a1d23; --muted:#5a6170;
-    --accent:#0e8f82; --border:#dadde3;
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    height: 100%;
+    font-family: "Courier New", monospace;
+    background: #0a0f0a;
+    color: #b7f7c9;
   }
-}
-*{box-sizing:border-box;}
-html,body{height:100%;margin:0;}
-body{background:var(--bg);color:var(--text);font-family:-apple-system,system-ui,sans-serif;font-size:15px;}
-body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:10;}
-header{position:sticky;top:env(safe-area-inset-top,0px);background:var(--panel);border-bottom:1px solid var(--border);padding:10px 12px;display:flex;align-items:center;gap:8px;z-index:5;}
-header h1{font-size:15px;margin:0;flex:1;}
-#dot{width:9px;height:9px;border-radius:50%;background:var(--danger);flex-shrink:0;}
-#dot.on{background:var(--ok);}
-button{background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:13px;}
-button:active{opacity:.7;}
-button.primary{background:var(--accent);color:#06141a;border:none;font-weight:600;}
-button.danger{background:var(--danger);color:#1a0505;border:none;}
-input,select{background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:8px;font-size:13px;width:100%;}
-nav{display:flex;overflow-x:auto;gap:4px;padding:8px;background:var(--panel);border-bottom:1px solid var(--border);-webkit-overflow-scrolling:touch;}
-nav button{white-space:nowrap;flex-shrink:0;}
-nav button.active{background:var(--accent);color:#06141a;border-color:var(--accent);}
-main{padding:12px;max-width:720px;margin:0 auto;}
-.tab{display:none;}
-.tab.active{display:block;}
-.card{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:10px;}
-.row{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0;}
-.row>*{flex:1;min-width:100px;}
-table{width:100%;border-collapse:collapse;font-size:12px;}
-th,td{text-align:left;padding:5px 4px;border-bottom:1px solid var(--border);}
-th{color:var(--muted);font-weight:500;}
-#log{background:#000;color:#6fff8f;font-family:monospace;font-size:11px;padding:8px;border-radius:8px;height:320px;overflow-y:auto;overflow-x:auto;white-space:pre-wrap;word-break:break-all;}
-.muted{color:var(--muted);font-size:12px;}
-.pill{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--panel2);font-size:11px;margin-right:4px;}
-.gauge{height:18px;border-radius:9px;background:var(--panel2);overflow:hidden;margin:8px 0;}
-.gauge>div{height:100%;background:var(--accent);width:0%;transition:width .2s;}
-h3{margin:0 0 6px;font-size:14px;}
-textarea{width:100%;min-height:120px;background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:8px;font-family:monospace;font-size:12px;}
+  header {
+    padding: 10px 14px;
+    background: #0f1a10;
+    border-bottom: 1px solid #234a28;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    position: sticky;
+    top: 0;
+  }
+  h1 { font-size: 15px; margin: 0; color: #5ee07a; letter-spacing: 0.5px; }
+  #status { font-size: 12px; display: flex; align-items: center; }
+  .dot {
+    display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+    margin-right: 6px; background: #555;
+  }
+  .dot.ok { background: #4ade80; }
+  .dot.bad { background: #f87171; }
+  button {
+    background: #16331a;
+    color: #b7f7c9;
+    border: 1px solid #2f5e34;
+    border-radius: 6px;
+    padding: 9px 11px;
+    font-family: inherit;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  button:hover:not(:disabled) { background: #1f4a26; }
+  button:disabled { opacity: 0.35; cursor: not-allowed; }
+  #connectBtn { background: #1f4a26; font-weight: bold; }
+  #terminal {
+    height: 34vh;
+    min-height: 160px;
+    overflow-y: auto;
+    padding: 10px 14px;
+    background: #050805;
+    font-size: 12.5px;
+    white-space: pre-wrap;
+    word-break: break-word;
+    border-bottom: 1px solid #234a28;
+  }
+  #inputRow {
+    display: flex;
+    gap: 8px;
+    padding: 10px 14px;
+    border-bottom: 1px solid #234a28;
+  }
+  #cmdInput {
+    flex: 1;
+    background: #0a0f0a;
+    color: #b7f7c9;
+    border: 1px solid #2f5e34;
+    border-radius: 6px;
+    padding: 9px 10px;
+    font-family: inherit;
+    font-size: 13px;
+  }
+  #panel { padding: 8px 14px 28px; }
+  .category { margin-top: 16px; }
+  .category h2 {
+    font-size: 11.5px;
+    letter-spacing: 1px;
+    color: #5ee07a;
+    margin: 0 0 7px;
+    font-weight: normal;
+  }
+  .btn-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+  .btn-grid button { flex: 1 1 auto; min-width: 128px; text-align: left; }
+  #note {
+    padding: 10px 14px;
+    font-size: 11.5px;
+    color: #6f9b7a;
+    border-bottom: 1px solid #234a28;
+  }
 </style>
 </head>
 <body>
+
 <header>
-  <div id="dot"></div>
-  <h1>Marauder Controller</h1>
-  <button id="connectBtn" class="primary">Connect</button>
+  <h1>Marauder Web CLI</h1>
+  <div id="status"><span class="dot" id="statusDot"></span><span id="statusText">Belum connect</span></div>
+  <button id="connectBtn">Connect</button>
 </header>
-<nav id="tabs"></nav>
-<main>
 
-<div class="tab active" data-tab="scan">
-  <div class="card">
-    <h3>Scan & Target</h3>
-    <div class="row">
-      <button onclick="sendCmd('scanap')">scanap</button>
-      <button onclick="sendCmd('scansta')">scansta</button>
-      <button onclick="sendCmd('list -a')">list -a</button>
-      <button onclick="sendCmd('list -s')">list -s</button>
-      <button onclick="sendCmd('list -c')">list -c</button>
-      <button class="danger" onclick="sendCmd('stopscan')">stopscan</button>
-    </div>
-    <table><thead><tr><th>#</th><th>SSID</th><th>BSSID</th><th>Ch</th><th>RSSI</th><th></th></tr></thead>
-    <tbody id="apTable"></tbody></table>
-    <p class="muted">Pilih baris untuk set target aktif (dipakai tab Attack/Foxhunt).</p>
-    <p>Target aktif: <span id="activeTarget" class="pill">belum ada</span></p>
-  </div>
+<div id="note">Chrome/Edge saja. Di HP Android: Chrome versi baru + Android 17 ke atas. Kalau device tidak muncul saat Connect, HP-nya belum support USB serial dari browser.</div>
+
+<div id="terminal"></div>
+
+<div id="inputRow">
+  <input id="cmdInput" type="text" placeholder="Command manual, misal: select 0" autocomplete="off" />
+  <button id="sendBtn" disabled>Kirim</button>
 </div>
 
-<div class="tab" data-tab="attack">
-  <div class="card">
-    <h3>Attack</h3>
-    <p class="muted">Target pakai AP yang dipilih di tab Scan (select -a &lt;no&gt;).</p>
-    <div class="row">
-      <button class="danger" onclick="withTarget('attack -t deauth')">Deauth</button>
-      <button onclick="withTarget('attack -t csa')">CSA (pindah channel)</button>
-      <button onclick="withTarget('attack -t beacon -a')">Clone beacon AP</button>
-      <button onclick="sendCmd('attack -t beacon -r')">Beacon random</button>
-      <button onclick="sendCmd('attack -t beacon -l')">Beacon dari list SSID</button>
-      <button onclick="withTarget('attack -t probe')">Probe flood</button>
-      <button class="danger" onclick="sendCmd('stopscan')">Stop</button>
-    </div>
-    <h3 style="margin-top:12px">Karma</h3>
-    <div class="row">
-      <input id="karmaIdx" placeholder="index SSID (ssid -a dulu)">
-      <button onclick="sendCmd('karma -p '+val('karmaIdx'))">karma -p</button>
-    </div>
-  </div>
-</div>
-
-<div class="tab" data-tab="handshake">
-  <div class="card">
-    <h3>Handshake Capture</h3>
-    <div class="row">
-      <button onclick="withTarget('sniffpmkid -d -l')">sniffpmkid -d -l</button>
-      <button onclick="sendCmd('sniffpwn')">sniffpwn</button>
-      <button class="danger" onclick="sendCmd('stopscan')">Stop</button>
-    </div>
-    <p class="muted">Hasil tangkapan muncul di log bawah (tab Log).</p>
-  </div>
-</div>
-
-<div class="tab" data-tab="portal">
-  <div class="card">
-    <h3>Evil Portal</h3>
-    <div class="row">
-      <input id="ssidName" placeholder="Nama WiFi (SSID)">
-      <button onclick="sendCmd('ssid -a -n '+val('ssidName'))">Set SSID</button>
-    </div>
-    <div class="row">
-      <button onclick="sendCmd('attack -t beacon -l')">Broadcast SSID ini</button>
-      <button onclick="sendCmd('evilportal -c start')">Start portal</button>
-      <button class="danger" onclick="sendCmd('stopscan')">Stop</button>
-    </div>
-    <h3 style="margin-top:12px">HTML Portal (kirim via sethtml)</h3>
-    <textarea id="portalHtml" placeholder="&lt;html&gt;...Connect to &lt;span id=ssid&gt;&lt;/span&gt;...&lt;/html&gt;"></textarea>
-    <div class="row"><button class="primary" onclick="sendHtml()">Kirim ke board (sethtml)</button></div>
-    <p class="muted">Cek dulu langsung di board: ketik <code>sethtml</code> tanpa argumen buat lihat format yang diterima (belum terverifikasi resmi).</p>
-    <h3 style="margin-top:12px">Kredensial masuk</h3>
-    <div id="credsBox" class="muted">belum ada</div>
-  </div>
-</div>
-
-<div class="tab" data-tab="foxhunt">
-  <div class="card">
-    <h3>Foxhunt</h3>
-    <div class="row">
-      <select id="foxType">
-        <option value="-w">WiFi AP (-w)</option>
-        <option value="-s">Station (-s)</option>
-        <option value="-b">BLE (-b)</option>
-        <option value="-t">AirTag/FindMy (-t)</option>
-        <option value="-f">Flipper (-f)</option>
-        <option value="-p">Pineapple (-p)</option>
-        <option value="-m">Multi-SSID (-m)</option>
-      </select>
-      <input id="foxIdx" placeholder="index target">
-    </div>
-    <div class="row">
-      <button class="primary" onclick="sendCmd('foxhunt '+val('foxType')+' '+val('foxIdx'))">Mulai foxhunt</button>
-      <button class="danger" onclick="sendCmd('stopscan')">Stop</button>
-    </div>
-    <div class="gauge"><div id="foxGauge"></div></div>
-    <p>RSSI: <span id="foxVal">-</span></p>
-    <p class="muted">Belum terverifikasi resmi headless — kalau nggak ada angka muncul di log, berarti board ini butuh layar buat fitur ini.</p>
-  </div>
-</div>
-
-<div class="tab" data-tab="csi">
-  <div class="card">
-    <h3>CSI Motion</h3>
-    <div class="row">
-      <input id="csiIdx" placeholder="index AP (scanap+list -a dulu)">
-      <button class="primary" onclick="sendCmd('csimotion start '+val('csiIdx'))">Start</button>
-    </div>
-    <div class="row">
-      <button onclick="sendCmd('csimotion recalibrate')">Recalibrate</button>
-      <button onclick="sendCmd('csimotion status')">Status</button>
-      <button class="danger" onclick="sendCmd('stopscan')">Stop</button>
-    </div>
-    <h3 style="margin-top:10px">Status: <span id="csiState">-</span></h3>
-    <div class="gauge"><div id="csiGauge"></div></div>
-    <p class="muted">motion=<span id="csiMotion">-</span> · reliability=<span id="csiRel">-</span></p>
-  </div>
-</div>
-
-<div class="tab" data-tab="wardrive">
-  <div class="card">
-    <h3>Wardriving (GPS HP)</h3>
-    <div class="row">
-      <button class="primary" onclick="startWardrive()">Mulai (scanap + GPS loop)</button>
-      <button class="danger" onclick="stopWardrive()">Stop & simpan CSV</button>
-    </div>
-    <p>GPS: <span id="gpsStatus" class="pill">belum aktif</span></p>
-    <p>AP terekam: <span id="wdCount">0</span></p>
-    <p class="muted">Tiap beberapa detik app ngirim ulang scanap, tiap baris AP baru ditempelin lat/long HP, lalu disimpan ke memori sampai di-stop dan diunduh sebagai CSV format WiGLE.</p>
-  </div>
-</div>
-
-<div class="tab" data-tab="sniffer">
-  <div class="card">
-    <h3>Sniffer / Monitoring lain</h3>
-    <div class="row">
-      <select id="sniffType">
-        <option value="sniffraw">sniffraw - semua paket mentah</option>
-        <option value="sniffbeacon">sniffbeacon - broadcast SSID</option>
-        <option value="sniffprobe">sniffprobe - riwayat WiFi HP</option>
-        <option value="sniffdeauth">sniffdeauth - alarm deauth</option>
-        <option value="sniffsae">sniffsae - handshake WPA3</option>
-        <option value="sniffpinescan">sniffpinescan - deteksi Pineapple</option>
-        <option value="sniffmultissid">sniffmultissid - multi-SSID AP</option>
-        <option value="sniffskim">sniffskim - skimmer Bluetooth</option>
-      </select>
-      <button class="primary" onclick="sendCmd(val('sniffType'))">Mulai</button>
-      <button class="danger" onclick="sendCmd('stopscan')">Stop</button>
-    </div>
-    <div class="row">
-      <select id="btType">
-        <option value="flock">flock</option>
-        <option value="meta">meta (Ray-Ban Meta)</option>
-        <option value="airtag">airtag</option>
-      </select>
-      <button onclick="sendCmd('sniffbt -t '+val('btType'))">sniffbt</button>
-    </div>
-  </div>
-</div>
-
-<div class="tab" data-tab="log">
-  <div class="card">
-    <h3>Log Serial</h3>
-    <div class="row">
-      <select id="baudSel">
-        <option value="9600">9600</option>
-        <option value="19200">19200</option>
-        <option value="38400">38400</option>
-        <option value="57600">57600</option>
-        <option value="115200" selected>115200</option>
-        <option value="230400">230400</option>
-        <option value="460800">460800</option>
-        <option value="921600">921600</option>
-      </select>
-      <button onclick="setBaud(+val('baudSel'))">Ganti Baud (tanpa connect ulang)</button>
-    </div>
-    <div class="row">
-      <input id="rawCmd" placeholder="ketik command manual">
-      <button class="primary" onclick="sendCmd(val('rawCmd'))">Kirim</button>
-    </div>
-    <div class="row">
-      <button id="pauseBtn" onclick="togglePause()">Pause</button>
-      <button onclick="document.getElementById('log').textContent='';">Clear</button>
-    </div>
-    <div id="log"></div>
-  </div>
-</div>
-
-</main>
+<div id="panel"></div>
 
 <script>
-// ---------- Tab nav ----------
-const tabNames = {scan:"Scan",attack:"Attack",handshake:"Handshake",portal:"Evil Portal",foxhunt:"Foxhunt",csi:"CSI Motion",wardrive:"Wardrive",sniffer:"Sniffer",log:"Log"};
-const navEl = document.getElementById('tabs');
-Object.keys(tabNames).forEach((k,i)=>{
-  const b=document.createElement('button');
-  b.textContent=tabNames[k]; b.dataset.tab=k; if(i===0)b.classList.add('active');
-  b.onclick=()=>{
-    document.querySelectorAll('nav button').forEach(x=>x.classList.remove('active'));
-    document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
-    b.classList.add('active');
-    document.querySelector('.tab[data-tab="'+k+'"]').classList.add('active');
-  };
-  navEl.appendChild(b);
-});
+const COMMANDS = [
+  { group: "Recon", items: [
+    ["Scan AP", "scanap"],
+    ["Scan Station", "scansta"],
+    ["List Target", "list -a"],
+    ["Stop Scan", "stopscan"],
+  ]},
+  { group: "Sniff", items: [
+    ["Sniff Beacon", "sniffbeacon"],
+    ["Sniff Deauth", "sniffdeauth"],
+    ["Sniff PMKID", "sniffpmkid"],
+    ["Sniff ESP", "sniffesp"],
+    ["Sniff Pwnagotchi", "sniffpwn"],
+    ["Sniff Raw", "sniffraw"],
+  ]},
+  { group: "WiFi Attack", items: [
+    ["Beacon Spam (List)", "attack -t beacon -l"],
+    ["Beacon Spam (Random)", "attack -t beacon -r"],
+    ["AP Clone Spam", "attack -t beacon -a"],
+    ["Deauth (AP Terpilih)", "attack -t deauth"],
+    ["Deauth (AP+STA)", "attack -t deauth -c"],
+    ["Evil Portal", "evilportal"],
+    ["Karma", "karma"],
+  ]},
+  { group: "Bluetooth", items: [
+    ["BT Spam All", "btspamall"],
+    ["Swiftpair Spam", "swiftpair"],
+    ["Samsung BLE Spam", "samsungblespam"],
+    ["Sniff BT", "sniffbt"],
+  ]},
+  { group: "Wardrive & GPS", items: [
+    ["Wardrive", "wardrive"],
+    ["BT Wardrive", "btwardrive"],
+    ["GPS Data", "gpsdata"],
+  ]},
+  { group: "Fox Hunt & Motion", items: [
+    ["Fox Hunt (Signal)", "sigstren"],
+    ["Motion Status", "csimotion status"],
+    ["Motion Recalibrate", "csimotion recalibrate"],
+  ]},
+  { group: "System", items: [
+    ["Info", "info"],
+    ["Settings", "settings"],
+    ["Reboot", "reboot"],
+    ["Help", "help"],
+  ]},
+];
 
-function val(id){return document.getElementById(id).value.trim();}
+let port, writer, reader, keepReading = false;
 
-// ---------- Koneksi: WebUSB CP210x, sesuai "usb-serial-for-android" (library resmi jutaan app) ----------
-// Nilai di bawah ini dicocokkan ke source code library tsb, bukan tebakan lagi:
-// recipient HARUS 'interface' (sempat salah saya ganti ke 'device' sebelumnya),
-// DTR+RTS harus ON (0x0303), baud pakai SET_BAUDRATE(0x1E) + buffer 4-byte.
-let usbDevice=null, epIn=null, epOut=null, keepReading=false, lineBuf="";
-let activeAp = null; // {idx, ssid}
+const terminal = document.getElementById("terminal");
+const statusDot = document.getElementById("statusDot");
+const statusText = document.getElementById("statusText");
+const connectBtn = document.getElementById("connectBtn");
+const sendBtn = document.getElementById("sendBtn");
+const cmdInput = document.getElementById("cmdInput");
+const panel = document.getElementById("panel");
 
-async function ctrlOut(request, value, data){
-  await usbDevice.controlTransferOut({requestType:'vendor', recipient:'interface', request, value, index:0}, data);
+function log(line) {
+  terminal.textContent += line + "\n";
+  terminal.scrollTop = terminal.scrollHeight;
 }
 
-async function disconnect(){
-  keepReading = false;
-  await new Promise(r=>setTimeout(r,150));
-  try{ if(usbDevice){ await usbDevice.close(); } }catch(e){}
-  usbDevice=null; epIn=null; epOut=null; lineBuf="";
-  demuxReset();
-  document.getElementById('dot').classList.remove('on');
-  document.getElementById('connectBtn').textContent="Connect";
+function setConnected(ok) {
+  statusDot.className = "dot " + (ok ? "ok" : "bad");
+  statusText.textContent = ok ? "Connected" : "Belum connect";
+  sendBtn.disabled = !ok;
+  connectBtn.textContent = ok ? "Disconnect" : "Connect";
+  [...panel.querySelectorAll("button")].forEach(b => b.disabled = !ok);
 }
 
-async function connect(){
-  if(!("usb" in navigator)){ alert("Browser ini tidak dukung WebUSB."); return; }
-  await disconnect();
-  try{
-    usbDevice = await navigator.usb.requestDevice({filters:[
-      {vendorId:0x10C4, productId:0xEA60},
-      {vendorId:0x10C4}
-    ]});
-    await usbDevice.open();
-    if(usbDevice.configuration===null) await usbDevice.selectConfiguration(1);
-    await usbDevice.claimInterface(0);
-    const alt = usbDevice.configuration.interfaces[0].alternates[0];
-    for(const ep of alt.endpoints){
-      if(ep.direction==='in') epIn = ep.endpointNumber;
-      if(ep.direction==='out') epOut = ep.endpointNumber;
-    }
-    log("[debug] endpoint IN="+epIn+" OUT="+epOut+" (total endpoint: "+alt.endpoints.length+")");
-    await ctrlOut(0x00, 0x0001); // IFC_ENABLE (UART_ENABLE)
-    await ctrlOut(0x07, 0x0303); // SET_MHS: DTR ON + RTS ON (sesuai default library resmi)
-    const buf = new ArrayBuffer(4);
-    new DataView(buf).setUint32(0, 115200, true);
-    await ctrlOut(0x1E, 0, buf); // SET_BAUDRATE
-    await ctrlOut(0x03, 0x0800); // SET_LINE_CTL: 8N1
-    log("[info] CP2102 siap di 115200 (recipient=interface, DTR+RTS on)");
-    document.getElementById('dot').classList.add('on');
-    document.getElementById('connectBtn').textContent="Terhubung";
+async function sendCommand(cmd) {
+  if (!writer) return;
+  try {
+    await writer.write(cmd + "\n");
+    log("> " + cmd);
+  } catch (e) {
+    log("Gagal kirim: " + e.message);
+  }
+}
+
+async function connect() {
+  if (port) { await disconnect(); return; }
+  if (!("serial" in navigator)) {
+    log("Browser ini belum dukung Web Serial API. Pakai Chrome/Edge terbaru.");
+    return;
+  }
+  try {
+    port = await navigator.serial.requestPort();
+    await port.open({ baudRate: 115200 });
+    setConnected(true);
+    log("Terhubung ke device.");
+
+    const textEncoder = new TextEncoderStream();
+    textEncoder.readable.pipeTo(port.writable);
+    writer = textEncoder.writable.getWriter();
+
+    const textDecoder = new TextDecoderStream();
+    port.readable.pipeTo(textDecoder.writable);
+    reader = textDecoder.readable.getReader();
+
     keepReading = true;
     readLoop();
-  }catch(e){ log("[err] "+e.message); }
+  } catch (e) {
+    log("Gagal connect: " + e.message);
+    setConnected(false);
+  }
 }
-document.getElementById('connectBtn').onclick=connect;
 
-// ---------- Demux: pisahkan teks biasa dari "bingkisan data biner" ----------
-// Port dari SerialDemux.kt (app 0xsys). Firmware nyampur teks biasa dengan
-// paket biner yang ditandai SYNC 0xFE 0xED 0xFA 0xCE, lalu header 9 byte
-// (seq 4B + type 1B + len 4B), payload, lalu CRC32 4 byte. Tanpa ini, byte
-// biner itu nyasar ke parser teks dan jadi simbol-simbol aneh yang numpuk.
-const SYNC_BYTES = [0xFE,0xED,0xFA,0xCE];
-let dmxState='TEXT', dmxSyncIdx=0, dmxLineBytes=[], dmxHeader=new Uint8Array(9),
-    dmxHeaderPos=0, dmxPayloadRemaining=0, dmxCrcRemaining=0;
-
-function demuxReset(){
-  dmxState='TEXT'; dmxSyncIdx=0; dmxLineBytes=[]; dmxHeaderPos=0;
-  dmxPayloadRemaining=0; dmxCrcRemaining=0;
-}
-function demuxEmitLine(){
-  if(dmxLineBytes.length===0) return;
-  const text = new TextDecoder('utf-8').decode(new Uint8Array(dmxLineBytes));
-  dmxLineBytes = [];
-  if(text.trim()) handleLine(text);
-}
-function demuxFeedByte(b){
-  if(dmxState==='TEXT'){
-    if(b===0xFE){ demuxEmitLine(); dmxState='SYNC'; dmxSyncIdx=1; }
-    else if(b===0x0A){ demuxEmitLine(); }
-    else if(b===0x0D){ /* buang CR */ }
-    else dmxLineBytes.push(b);
-  } else if(dmxState==='SYNC'){
-    if(b===SYNC_BYTES[dmxSyncIdx]){
-      dmxSyncIdx++;
-      if(dmxSyncIdx===SYNC_BYTES.length){ dmxState='HEADER'; dmxHeaderPos=0; }
-    } else {
-      for(let k=0;k<dmxSyncIdx;k++) dmxLineBytes.push(SYNC_BYTES[k]);
-      dmxState='TEXT'; dmxSyncIdx=0;
-      demuxFeedByte(b); // proses ulang byte ini sebagai teks
-    }
-  } else if(dmxState==='HEADER'){
-    dmxHeader[dmxHeaderPos++] = b;
-    if(dmxHeaderPos===9){
-      let len = (dmxHeader[5])|(dmxHeader[6]<<8)|(dmxHeader[7]<<16)|(dmxHeader[8]<<24);
-      len = len>>>0;
-      if(len>4*1024*1024){ dmxState='TEXT'; dmxSyncIdx=0; }
-      else{
-        dmxPayloadRemaining = len; dmxCrcRemaining = 4;
-        dmxState = len===0 ? 'CRC' : 'PAYLOAD';
+async function readLoop() {
+  try {
+    while (keepReading) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (value) {
+        terminal.textContent += value;
+        terminal.scrollTop = terminal.scrollHeight;
       }
     }
-  } else if(dmxState==='PAYLOAD'){
-    dmxPayloadRemaining--;
-    if(dmxPayloadRemaining<=0){ dmxState='CRC'; dmxCrcRemaining=4; }
-  } else if(dmxState==='CRC'){
-    dmxCrcRemaining--;
-    if(dmxCrcRemaining<=0){ dmxState='TEXT'; dmxSyncIdx=0; }
+  } catch (e) {
+    log("Koneksi putus: " + e.message);
   }
 }
 
-async function readLoop(){
-  try{
-    while(keepReading){
-      const result = await usbDevice.transferIn(epIn, 64);
-      if(result.data && result.data.byteLength>0){
-        const bytes = new Uint8Array(result.data.buffer);
-        for(let i=0;i<bytes.length;i++) demuxFeedByte(bytes[i]);
-      }
-    }
-  }catch(e){ log("[err] "+e.message); }
+async function disconnect() {
+  keepReading = false;
+  try { await reader?.cancel(); } catch (e) {}
+  try { await writer?.close(); } catch (e) {}
+  try { await port?.close(); } catch (e) {}
+  port = null; writer = null; reader = null;
+  setConnected(false);
+  log("Disconnect.");
 }
 
-async function setBaud(baud){
-  if(!usbDevice){ alert("Belum connect ke board."); return; }
-  try{
-    const buf = new ArrayBuffer(4);
-    new DataView(buf).setUint32(0, baud, true);
-    await ctrlOut(0x1E, 0, buf);
-    log("[info] baud diganti ke "+baud+", coba ketik help lagi");
-  }catch(e){ log("[err] "+e.message); }
-}
+connectBtn.addEventListener("click", connect);
+sendBtn.addEventListener("click", () => {
+  const cmd = cmdInput.value.trim();
+  if (cmd) { sendCommand(cmd); cmdInput.value = ""; }
+});
+cmdInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") sendBtn.click();
+});
 
-async function sendCmd(cmd){
-  if(!usbDevice){ alert("Belum connect ke board."); return; }
-  log("> "+cmd);
-  try{
-    const res = await usbDevice.transferOut(epOut, new TextEncoder().encode(cmd+"\n"));
-    log("[debug] kirim status="+res.status+" bytesWritten="+res.bytesWritten);
-  }catch(e){ log("[err-write] "+e.message); }
-}
-function withTarget(cmd){
-  if(!activeAp){ alert("Pilih target dulu di tab Scan."); return; }
-  sendCmd('select -a '+activeAp.idx);
-  setTimeout(()=>sendCmd(cmd), 300);
-}
-async function sendHtml(){
-  const html = document.getElementById('portalHtml').value;
-  if(!html){ alert("Isi HTML dulu."); return; }
-  await sendCmd('sethtml');
-  await new Promise(r=>setTimeout(r,200));
-  await usbDevice.transferOut(epOut, new TextEncoder().encode(html+"\n"));
-  log("[sent] HTML "+html.length+" bytes");
-}
+COMMANDS.forEach(group => {
+  const section = document.createElement("div");
+  section.className = "category";
+  const h2 = document.createElement("h2");
+  h2.textContent = group.group;
+  section.appendChild(h2);
+  const grid = document.createElement("div");
+  grid.className = "btn-grid";
+  group.items.forEach(([label, cmd]) => {
+    const b = document.createElement("button");
+    b.textContent = label;
+    b.disabled = true;
+    b.addEventListener("click", () => sendCommand(cmd));
+    grid.appendChild(b);
+  });
+  section.appendChild(grid);
+  panel.appendChild(section);
+});
 
-let logPaused=false;
-function togglePause(){
-  logPaused=!logPaused;
-  document.getElementById('pauseBtn').textContent = logPaused ? "Resume" : "Pause";
-}
-function log(line){
-  if(logPaused) return;
-  const el=document.getElementById('log');
-  el.textContent += line+"\n";
-  // batasi biar gak numpuk/lag
-  const lines = el.textContent.split("\n");
-  if(lines.length>500) el.textContent = lines.slice(-400).join("\n");
-  el.scrollTop = el.scrollHeight;
-}
-
-// ---------- Line parsers ----------
-let apRows=[];
-function handleLine(line){
-  log(line);
-
-  // AP scan rows: heuristic — board prints something containing SSID/BSSID/RSSI per line
-  const apMatch = line.match(/\[(\d+)\].*SSID[:\s]+([^\|]+)\|?.*?([0-9A-Fa-f:]{17}).*?(?:CH|Channel)[:\s]*(\d+).*?RSSI[:\s]*(-?\d+)/i);
-  if(apMatch){
-    apRows.push({idx:apMatch[1], ssid:apMatch[2].trim(), bssid:apMatch[3], ch:apMatch[4], rssi:apMatch[5]});
-    renderApTable();
-  }
-
-  // CSI motion: CSI motion | state=STILL | motion=4 | reliability=96
-  const csi = line.match(/state=(\w+).*motion=(\d+).*reliability=(\d+)/i);
-  if(csi){
-    document.getElementById('csiState').textContent = csi[1];
-    document.getElementById('csiMotion').textContent = csi[2];
-    document.getElementById('csiRel').textContent = csi[3]+"%";
-    document.getElementById('csiGauge').style.width = Math.min(100, (+csi[2])*10)+"%";
-  }
-
-  // Foxhunt / generic RSSI line
-  const rssi = line.match(/RSSI[:\s]*(-?\d+)/i);
-  if(rssi && document.querySelector('.tab[data-tab="foxhunt"]').classList.contains('active')){
-    const v = +rssi[1];
-    document.getElementById('foxVal').textContent = v;
-    const pct = Math.max(0, Math.min(100, (v+100)*2));
-    document.getElementById('foxGauge').style.width = pct+"%";
-  }
-
-  // Evil portal captured creds (heuristic: line containing user/pass or "cred")
-  if(/cred|password.*:/i.test(line) && !/^>/.test(line)){
-    const box=document.getElementById('credsBox');
-    box.textContent = (box.textContent==="belum ada"? "" : box.textContent+"\n") + line;
-  }
-
-  // wardrive: feed into logger if active
-  if(wardriveActive){
-    const wd = line.match(/SSID[:\s]+([^\|]+)\|?.*?([0-9A-Fa-f:]{17}).*?(?:CH|Channel)[:\s]*(\d+).*?RSSI[:\s]*(-?\d+)/i);
-    if(wd) recordWardrivePoint(wd[1].trim(), wd[2], wd[3], wd[4]);
-  }
-}
-
-function renderApTable(){
-  const tb=document.getElementById('apTable');
-  tb.innerHTML = apRows.map(r=>
-    `<tr onclick="selectAp('${r.idx}','${r.ssid.replace(/'/g,"")}')">
-      <td>${r.idx}</td><td>${r.ssid}</td><td>${r.bssid}</td><td>${r.ch}</td><td>${r.rssi}</td>
-      <td><button onclick="event.stopPropagation();selectAp('${r.idx}','${r.ssid.replace(/'/g,"")}')">pilih</button></td>
-    </tr>`).join('');
-}
-function selectAp(idx,ssid){
-  activeAp = {idx, ssid};
-  document.getElementById('activeTarget').textContent = "#"+idx+" "+ssid;
-}
-
-// ---------- Wardriving ----------
-let wardriveActive=false, wdInterval=null, wdPoints=[], wdWatch=null, lastPos=null;
-function startWardrive(){
-  if(!("geolocation" in navigator)){ alert("HP tidak support GPS."); return; }
-  wardriveActive = true;
-  document.getElementById('gpsStatus').textContent="mencari fix...";
-  wdWatch = navigator.geolocation.watchPosition(p=>{
-    lastPos = p.coords;
-    document.getElementById('gpsStatus').textContent = "fix: "+p.coords.latitude.toFixed(5)+","+p.coords.longitude.toFixed(5);
-  }, e=>{ document.getElementById('gpsStatus').textContent="error GPS"; }, {enableHighAccuracy:true});
-  wdInterval = setInterval(()=>sendCmd('scanap'), 8000);
-  sendCmd('scanap');
-}
-function stopWardrive(){
-  wardriveActive=false;
-  clearInterval(wdInterval);
-  if(wdWatch) navigator.geolocation.clearWatch(wdWatch);
-  downloadCsv();
-}
-function recordWardrivePoint(ssid,bssid,ch,rssi){
-  if(!lastPos) return; // sesuai perilaku Marauder asli: tanpa fix GPS, entry tidak dicatat
-  wdPoints.push({ssid,bssid,ch,rssi,lat:lastPos.latitude,lon:lastPos.longitude,t:new Date().toISOString()});
-  document.getElementById('wdCount').textContent = wdPoints.length;
-}
-function downloadCsv(){
-  const header = "WigleWifi-1.4,appRelease=1.0,model=MarauderController,release=1.0,device=phone,display=web,board=esp32,brand=self\nMAC,SSID,AuthMode,FirstSeen,Channel,RSSI,CurrentLatitude,CurrentLongitude,AltitudeMeters,AccuracyMeters,Type\n";
-  const rows = wdPoints.map(p=>`${p.bssid},${p.ssid},[WPA2],${p.t},${p.ch},${p.rssi},${p.lat},${p.lon},0,0,WIFI`).join("\n");
-  const blob = new Blob([header+rows], {type:"text/csv"});
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = "wardrive_"+Date.now()+".csv";
-  a.click();
-}
+setConnected(false);
 </script>
 </body>
 </html>
