@@ -320,7 +320,9 @@ async function connect(){
 document.getElementById('connectBtn').onclick=connect;
 
 async function readLoop(){
-  const decoder = new TextDecoder();
+  let decoder;
+  try{ decoder = new TextDecoder('ibm437'); } // banner ASCII art Marauder pakai charset ini, bukan UTF-8
+  catch(e){ decoder = new TextDecoder(); }
   try{
     while(keepReading){
       const result = await usbDevice.transferIn(epIn, 64);
