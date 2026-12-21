@@ -38,6 +38,21 @@ const $ = id => document.getElementById(id);
 const log = $('log'), cmd = $('cmd');
 let dev = null, iface = 0, epIn, epOut, alive = false;
 const history = []; let pos = 0;
+let muted = false, lastRx = 0, dropped = 0;
+
+// Pemanasan: kirim perintah, buang semua sampah sampai jalur tenang
+async function warmUp(){
+  say('[*] Menyiapkan jalur, tunggu sebentar...');
+  for (let i = 0; i < 3 && dev; i++){
+    await dev.transferOut(epOut, new TextEncoder().encode('stopscan\n'));
+    const start = Date.now(); lastRx = start;
+    while (dev && Date.now() - lastRx < 700 && Date.now() - start < 8000) await wait(100);
+  }
+  if (!dev) return;
+  await ctl(0x12, 0x000F);
+  muted = false;
+  say('[*] ' + dropped + ' byte dibuang. ' + (Date.now() - lastRx < 500 ? 'Data masih mengalir.' : 'Jalur tenang.'));
+}
 
 function print(text, cls){
   const stick = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
@@ -114,8 +129,10 @@ async function connect(){
     alive = true;
     $('status').textContent = 'ONLINE ' + BAUD + ' 8N1';
     $('btn').textContent = 'Putuskan';
-    say('[+] CP210x terhubung. Ketik help lalu Enter.');
+    muted = true; dropped = 0;
     readLoop(dev);
+    await warmUp();
+    say('[+] CP210x terhubung. Ketik help lalu Enter.');
     cmd.focus();
   }catch(e){
     say('[!] ' + e.message, 'err');
@@ -129,7 +146,8 @@ async function readLoop(d){
     while (alive && dev === d){
       const r = await d.transferIn(epIn, 4096);
       if (r.status === 'stall') { await d.clearHalt('in', epIn); continue; }
-      if (r.data && r.data.byteLength)
+      if (r.data && r.data.byteLength && muted) { lastRx = Date.now(); dropped += r.data.byteLength; }
+      else if (r.data && r.data.byteLength)
         print(decoder.decode(r.data, {stream:true}).replace(/\r/g, ''));
     }
   }catch(e){
