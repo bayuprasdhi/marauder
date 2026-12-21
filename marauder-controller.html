@@ -57,6 +57,25 @@ async function ctl(request, value, data){
   if (r.status !== 'ok') throw new Error('control transfer 0x' + request.toString(16) + ' gagal');
 }
 
+async function ctlIn(request, length){
+  const r = await dev.controlTransferIn(
+    {requestType:'vendor', recipient:'interface', request, value:0, index:iface}, length);
+  if (r.status !== 'ok') throw new Error('gagal baca');
+  return new Uint8Array(r.data.buffer);
+}
+
+// Tampilkan setelan yang sedang tersimpan di CP2102
+async function info(label){
+  const hex = a => [...a].map(b => b.toString(16).padStart(2,'0')).join(' ');
+  for (const [name, req, len] of [['baud',0x1D,4],['line',0x04,2],['flow',0x14,16],['modem',0x08,1]]){
+    try{
+      const d = await ctlIn(req, len);
+      const extra = name === 'baud' ? ' (' + new DataView(d.buffer).getUint32(0, true) + ')' : '';
+      say('[' + label + '] ' + name + ': ' + hex(d) + extra);
+    }catch(e){ say('[' + label + '] ' + name + ': ' + e.message, 'err'); }
+  }
+}
+
 async function connect(){
   if (dev) return say('Sudah terhubung.');
   if (!navigator.usb) return say('Browser ini tidak punya WebUSB. Pakai Chrome, buka lewat https.', 'err');
@@ -71,12 +90,16 @@ async function connect(){
     epIn = eps.find(e => e.direction === 'in' && e.type === 'bulk').endpointNumber;
     epOut = eps.find(e => e.direction === 'out' && e.type === 'bulk').endpointNumber;
 
-    await ctl(0x00, 0x0001);                                   // IFC_ENABLE
+    await info('sebelum');
+    await ctl(0x00, 0x0000);                                   // matikan UART dulu
+    await ctl(0x00, 0x0001);                                   // nyalakan lagi
     await ctl(0x1E, 0, new Uint32Array([BAUD]));               // SET_BAUDRATE
     await ctl(0x03, 0x0800);                                   // 8N1
     await ctl(0x13, 0, new Uint8Array(16));                    // tanpa flow control
     await ctl(0x07, 0x0300);                                   // DTR+RTS off, ESP32 tidak ter-reset
+    await new Promise(r => setTimeout(r, 300));
     await ctl(0x12, 0x000F);                                   // bersihkan buffer
+    await info('sesudah');
 
     alive = true;
     $('status').textContent = 'ONLINE ' + BAUD + ' 8N1';
@@ -119,6 +142,7 @@ async function send(line){
   if (local === '/disconnect') return disconnect();
   if (local === '/clear') return log.replaceChildren();
   if (!dev) return say('Belum terhubung. Ketik /connect', 'err');
+  if (local === '/info') return info('info');
   try{
     if (local === '/reset'){
       await ctl(0x07, 0x0302);                                 // EN low
@@ -149,7 +173,7 @@ $('btn').addEventListener('click', () => dev ? disconnect() : connect());
 if (navigator.usb) navigator.usb.addEventListener('disconnect', e => { if (e.device === dev) disconnect(); });
 
 say('MARAUDER CLI // WebUSB CP210x');
-say('Perintah lokal: /connect /disconnect /reset /clear');
+say('Perintah lokal: /connect /disconnect /reset /info /clear');
 </script>
 </body>
 </html>
