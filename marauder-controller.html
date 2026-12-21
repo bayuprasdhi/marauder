@@ -283,6 +283,7 @@ async function disconnect(){
   await new Promise(r=>setTimeout(r,150));
   try{ if(usbDevice){ await usbDevice.close(); } }catch(e){}
   usbDevice=null; epIn=null; epOut=null; lineBuf="";
+  demuxReset();
   document.getElementById('dot').classList.remove('on');
   document.getElementById('connectBtn').textContent="Connect";
 }
@@ -319,23 +320,67 @@ async function connect(){
 }
 document.getElementById('connectBtn').onclick=connect;
 
+// ---------- Demux: pisahkan teks biasa dari "bingkisan data biner" ----------
+// Port dari SerialDemux.kt (app 0xsys). Firmware nyampur teks biasa dengan
+// paket biner yang ditandai SYNC 0xFE 0xED 0xFA 0xCE, lalu header 9 byte
+// (seq 4B + type 1B + len 4B), payload, lalu CRC32 4 byte. Tanpa ini, byte
+// biner itu nyasar ke parser teks dan jadi simbol-simbol aneh yang numpuk.
+const SYNC_BYTES = [0xFE,0xED,0xFA,0xCE];
+let dmxState='TEXT', dmxSyncIdx=0, dmxLineBytes=[], dmxHeader=new Uint8Array(9),
+    dmxHeaderPos=0, dmxPayloadRemaining=0, dmxCrcRemaining=0;
+
+function demuxReset(){
+  dmxState='TEXT'; dmxSyncIdx=0; dmxLineBytes=[]; dmxHeaderPos=0;
+  dmxPayloadRemaining=0; dmxCrcRemaining=0;
+}
+function demuxEmitLine(){
+  if(dmxLineBytes.length===0) return;
+  const text = new TextDecoder('utf-8').decode(new Uint8Array(dmxLineBytes));
+  dmxLineBytes = [];
+  if(text.trim()) handleLine(text);
+}
+function demuxFeedByte(b){
+  if(dmxState==='TEXT'){
+    if(b===0xFE){ demuxEmitLine(); dmxState='SYNC'; dmxSyncIdx=1; }
+    else if(b===0x0A){ demuxEmitLine(); }
+    else if(b===0x0D){ /* buang CR */ }
+    else dmxLineBytes.push(b);
+  } else if(dmxState==='SYNC'){
+    if(b===SYNC_BYTES[dmxSyncIdx]){
+      dmxSyncIdx++;
+      if(dmxSyncIdx===SYNC_BYTES.length){ dmxState='HEADER'; dmxHeaderPos=0; }
+    } else {
+      for(let k=0;k<dmxSyncIdx;k++) dmxLineBytes.push(SYNC_BYTES[k]);
+      dmxState='TEXT'; dmxSyncIdx=0;
+      demuxFeedByte(b); // proses ulang byte ini sebagai teks
+    }
+  } else if(dmxState==='HEADER'){
+    dmxHeader[dmxHeaderPos++] = b;
+    if(dmxHeaderPos===9){
+      let len = (dmxHeader[5])|(dmxHeader[6]<<8)|(dmxHeader[7]<<16)|(dmxHeader[8]<<24);
+      len = len>>>0;
+      if(len>4*1024*1024){ dmxState='TEXT'; dmxSyncIdx=0; }
+      else{
+        dmxPayloadRemaining = len; dmxCrcRemaining = 4;
+        dmxState = len===0 ? 'CRC' : 'PAYLOAD';
+      }
+    }
+  } else if(dmxState==='PAYLOAD'){
+    dmxPayloadRemaining--;
+    if(dmxPayloadRemaining<=0){ dmxState='CRC'; dmxCrcRemaining=4; }
+  } else if(dmxState==='CRC'){
+    dmxCrcRemaining--;
+    if(dmxCrcRemaining<=0){ dmxState='TEXT'; dmxSyncIdx=0; }
+  }
+}
+
 async function readLoop(){
-  let decoder;
-  try{ decoder = new TextDecoder('ibm437'); } // banner ASCII art Marauder pakai charset ini, bukan UTF-8
-  catch(e){ decoder = new TextDecoder(); }
   try{
     while(keepReading){
       const result = await usbDevice.transferIn(epIn, 64);
       if(result.data && result.data.byteLength>0){
-        const chunk = decoder.decode(result.data.buffer, {stream:true});
-        log("[rx "+result.data.byteLength+"b] "+JSON.stringify(chunk));
-        lineBuf += chunk;
-        let idx;
-        while((idx = lineBuf.indexOf("\n")) >= 0){
-          const line = lineBuf.slice(0, idx).replace(/\r/,"");
-          lineBuf = lineBuf.slice(idx+1);
-          if(line.trim()) handleLine(line);
-        }
+        const bytes = new Uint8Array(result.data.buffer);
+        for(let i=0;i<bytes.length;i++) demuxFeedByte(bytes[i]);
       }
     }
   }catch(e){ log("[err] "+e.message); }
