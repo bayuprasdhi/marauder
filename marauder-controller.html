@@ -76,6 +76,20 @@ async function info(label){
   }
 }
 
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+async function initChip(){
+  await ctl(0x00, 0x0001);                                     // IFC_ENABLE
+  await ctl(0x01, 3686400 / BAUD);                             // baud cara lama (untuk chip tiruan)
+  await ctl(0x1E, 0, new Uint32Array([BAUD]));                 // baud cara baru
+  await ctl(0x03, 0x0800);                                     // 8N1
+  await ctl(0x13, 0, new Uint8Array(16));                      // tanpa flow control
+  await ctl(0x07, 0x0101);                                     // DTR on
+  await ctl(0x07, 0x0202);                                     // RTS on
+  await wait(500);
+  await ctl(0x12, 0x000F);                                     // bersihkan buffer
+}
+
 async function connect(){
   if (dev) return say('Sudah terhubung.');
   if (!navigator.usb) return say('Browser ini tidak punya WebUSB. Pakai Chrome, buka lewat https.', 'err');
@@ -91,14 +105,10 @@ async function connect(){
     epOut = eps.find(e => e.direction === 'out' && e.type === 'bulk').endpointNumber;
 
     await info('sebelum');
-    await ctl(0x00, 0x0000);                                   // matikan UART dulu
-    await ctl(0x00, 0x0001);                                   // nyalakan lagi
-    await ctl(0x1E, 0, new Uint32Array([BAUD]));               // SET_BAUDRATE
-    await ctl(0x03, 0x0800);                                   // 8N1
-    await ctl(0x13, 0, new Uint8Array(16));                    // tanpa flow control
-    await ctl(0x07, 0x0300);                                   // DTR+RTS off, ESP32 tidak ter-reset
-    await new Promise(r => setTimeout(r, 300));
-    await ctl(0x12, 0x000F);                                   // bersihkan buffer
+    await initChip();                                          // putaran 1: "membangunkan" chip
+    await ctl(0x00, 0x0000);                                   // tutup, seperti app ditutup
+    await wait(500);
+    await initChip();                                          // putaran 2: sesi yang dipakai
     await info('sesudah');
 
     alive = true;
@@ -147,7 +157,7 @@ async function send(line){
     if (local === '/reset'){
       await ctl(0x07, 0x0302);                                 // EN low
       await new Promise(r => setTimeout(r, 150));
-      await ctl(0x07, 0x0300);
+      await ctl(0x07, 0x0303);
       return say('[*] ESP32 di-reset.');
     }
     say('> ' + line);
