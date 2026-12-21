@@ -1,280 +1,155 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="id">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Marauder Web CLI</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<title>Marauder CLI</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap" rel="stylesheet">
 <style>
-  * { box-sizing: border-box; }
-  html, body {
-    margin: 0;
-    height: 100%;
-    font-family: "Courier New", monospace;
-    background: #0a0f0a;
-    color: #b7f7c9;
-  }
-  header {
-    padding: 10px 14px;
-    background: #0f1a10;
-    border-bottom: 1px solid #234a28;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 8px;
-    position: sticky;
-    top: 0;
-  }
-  h1 { font-size: 15px; margin: 0; color: #5ee07a; letter-spacing: 0.5px; }
-  #status { font-size: 12px; display: flex; align-items: center; }
-  .dot {
-    display: inline-block; width: 8px; height: 8px; border-radius: 50%;
-    margin-right: 6px; background: #555;
-  }
-  .dot.ok { background: #4ade80; }
-  .dot.bad { background: #f87171; }
-  button {
-    background: #16331a;
-    color: #b7f7c9;
-    border: 1px solid #2f5e34;
-    border-radius: 6px;
-    padding: 9px 11px;
-    font-family: inherit;
-    font-size: 13px;
-    cursor: pointer;
-  }
-  button:hover:not(:disabled) { background: #1f4a26; }
-  button:disabled { opacity: 0.35; cursor: not-allowed; }
-  #connectBtn { background: #1f4a26; font-weight: bold; }
-  #terminal {
-    height: 34vh;
-    min-height: 160px;
-    overflow-y: auto;
-    padding: 10px 14px;
-    background: #050805;
-    font-size: 12.5px;
-    white-space: pre-wrap;
-    word-break: break-word;
-    border-bottom: 1px solid #234a28;
-  }
-  #inputRow {
-    display: flex;
-    gap: 8px;
-    padding: 10px 14px;
-    border-bottom: 1px solid #234a28;
-  }
-  #cmdInput {
-    flex: 1;
-    background: #0a0f0a;
-    color: #b7f7c9;
-    border: 1px solid #2f5e34;
-    border-radius: 6px;
-    padding: 9px 10px;
-    font-family: inherit;
-    font-size: 13px;
-  }
-  #panel { padding: 8px 14px 28px; }
-  .category { margin-top: 16px; }
-  .category h2 {
-    font-size: 11.5px;
-    letter-spacing: 1px;
-    color: #5ee07a;
-    margin: 0 0 7px;
-    font-weight: normal;
-  }
-  .btn-grid { display: flex; flex-wrap: wrap; gap: 6px; }
-  .btn-grid button { flex: 1 1 auto; min-width: 128px; text-align: left; }
-  #note {
-    padding: 10px 14px;
-    font-size: 11.5px;
-    color: #6f9b7a;
-    border-bottom: 1px solid #234a28;
-  }
+/* ===== EDIT TAMPILAN DI SINI ===== */
+:root{
+  --bg:#000600;
+  --green:#00ff66;
+  --dim:#0a8f43;
+  --line:#08421f;
+  --error:#ff5c5c;
+  --size:14px;
+  --font:'Share Tech Mono',ui-monospace,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{height:100dvh;display:flex;flex-direction:column;background:var(--bg);color:var(--green);font:var(--size)/1.35 var(--font);text-shadow:0 0 5px rgba(0,255,102,.55)}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(transparent 0 2px,rgba(0,0,0,.28) 2px 3px)}
+header{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--line)}
+button{background:none;border:1px solid var(--dim);color:inherit;font:inherit;text-shadow:inherit;padding:4px 12px}
+#log{flex:1;overflow:auto;padding:8px 10px;white-space:pre-wrap;word-break:break-word}
+.sys{color:var(--dim)} .err{color:var(--error)}
+form{display:flex;gap:8px;padding:10px;border-top:1px solid var(--line)}
+input{flex:1;min-width:0;background:none;border:0;outline:0;color:inherit;font:inherit;font-size:max(16px,var(--size));text-shadow:inherit;caret-color:var(--green)}
 </style>
 </head>
 <body>
-
-<header>
-  <h1>Marauder Web CLI</h1>
-  <div id="status"><span class="dot" id="statusDot"></span><span id="statusText">Belum connect</span></div>
-  <button id="connectBtn">Connect</button>
-</header>
-
-<div id="note">Chrome/Edge saja. Di HP Android: Chrome versi baru + Android 17 ke atas. Kalau device tidak muncul saat Connect, HP-nya belum support USB serial dari browser.</div>
-
-<div id="terminal"></div>
-
-<div id="inputRow">
-  <input id="cmdInput" type="text" placeholder="Command manual, misal: select 0" autocomplete="off" />
-  <button id="sendBtn" disabled>Kirim</button>
-</div>
-
-<div id="panel"></div>
-
+<header><span id="status">OFFLINE</span><button id="btn" type="button">Hubungkan</button></header>
+<div id="log"></div>
+<form id="form"><label for="cmd">marauder&gt;</label><input id="cmd" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send"></form>
 <script>
-const COMMANDS = [
-  { group: "Recon", items: [
-    ["Scan AP", "scanap"],
-    ["Scan Station", "scansta"],
-    ["List Target", "list -a"],
-    ["Stop Scan", "stopscan"],
-  ]},
-  { group: "Sniff", items: [
-    ["Sniff Beacon", "sniffbeacon"],
-    ["Sniff Deauth", "sniffdeauth"],
-    ["Sniff PMKID", "sniffpmkid"],
-    ["Sniff ESP", "sniffesp"],
-    ["Sniff Pwnagotchi", "sniffpwn"],
-    ["Sniff Raw", "sniffraw"],
-  ]},
-  { group: "WiFi Attack", items: [
-    ["Beacon Spam (List)", "attack -t beacon -l"],
-    ["Beacon Spam (Random)", "attack -t beacon -r"],
-    ["AP Clone Spam", "attack -t beacon -a"],
-    ["Deauth (AP Terpilih)", "attack -t deauth"],
-    ["Deauth (AP+STA)", "attack -t deauth -c"],
-    ["Evil Portal", "evilportal"],
-    ["Karma", "karma"],
-  ]},
-  { group: "Bluetooth", items: [
-    ["BT Spam All", "btspamall"],
-    ["Swiftpair Spam", "swiftpair"],
-    ["Samsung BLE Spam", "samsungblespam"],
-    ["Sniff BT", "sniffbt"],
-  ]},
-  { group: "Wardrive & GPS", items: [
-    ["Wardrive", "wardrive"],
-    ["BT Wardrive", "btwardrive"],
-    ["GPS Data", "gpsdata"],
-  ]},
-  { group: "Fox Hunt & Motion", items: [
-    ["Fox Hunt (Signal)", "sigstren"],
-    ["Motion Status", "csimotion status"],
-    ["Motion Recalibrate", "csimotion recalibrate"],
-  ]},
-  { group: "System", items: [
-    ["Info", "info"],
-    ["Settings", "settings"],
-    ["Reboot", "reboot"],
-    ["Help", "help"],
-  ]},
-];
+const BAUD = 115200;
+const $ = id => document.getElementById(id);
+const log = $('log'), cmd = $('cmd');
+let dev = null, iface = 0, epIn, epOut, alive = false;
+const history = []; let pos = 0;
 
-let port, writer, reader, keepReading = false;
+function print(text, cls){
+  const stick = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+  const s = document.createElement('span');
+  if (cls) s.className = cls;
+  s.textContent = text;
+  log.appendChild(s);
+  while (log.childNodes.length > 3000) log.firstChild.remove();
+  if (stick) log.scrollTop = log.scrollHeight;
+}
+const say = (t, c='sys') => print(t + '\n', c);
 
-const terminal = document.getElementById("terminal");
-const statusDot = document.getElementById("statusDot");
-const statusText = document.getElementById("statusText");
-const connectBtn = document.getElementById("connectBtn");
-const sendBtn = document.getElementById("sendBtn");
-const cmdInput = document.getElementById("cmdInput");
-const panel = document.getElementById("panel");
-
-function log(line) {
-  terminal.textContent += line + "\n";
-  terminal.scrollTop = terminal.scrollHeight;
+// Perintah kontrol CP210x (vendor request ke interface)
+async function ctl(request, value, data){
+  const r = await dev.controlTransferOut(
+    {requestType:'vendor', recipient:'interface', request, value, index:iface}, data);
+  if (r.status !== 'ok') throw new Error('control transfer 0x' + request.toString(16) + ' gagal');
 }
 
-function setConnected(ok) {
-  statusDot.className = "dot " + (ok ? "ok" : "bad");
-  statusText.textContent = ok ? "Connected" : "Belum connect";
-  sendBtn.disabled = !ok;
-  connectBtn.textContent = ok ? "Disconnect" : "Connect";
-  [...panel.querySelectorAll("button")].forEach(b => b.disabled = !ok);
-}
+async function connect(){
+  if (dev) return say('Sudah terhubung.');
+  if (!navigator.usb) return say('Browser ini tidak punya WebUSB. Pakai Chrome, buka lewat https.', 'err');
+  try{
+    dev = await navigator.usb.requestDevice({filters:[{vendorId:0x10c4}]});
+    await dev.open();
+    if (!dev.configuration) await dev.selectConfiguration(1);
+    const itf = dev.configuration.interfaces[0];
+    iface = itf.interfaceNumber;
+    await dev.claimInterface(iface);
+    const eps = itf.alternate.endpoints;
+    epIn = eps.find(e => e.direction === 'in' && e.type === 'bulk').endpointNumber;
+    epOut = eps.find(e => e.direction === 'out' && e.type === 'bulk').endpointNumber;
 
-async function sendCommand(cmd) {
-  if (!writer) return;
-  try {
-    await writer.write(cmd + "\n");
-    log("> " + cmd);
-  } catch (e) {
-    log("Gagal kirim: " + e.message);
+    await ctl(0x00, 0x0001);                                   // IFC_ENABLE
+    await ctl(0x1E, 0, new Uint32Array([BAUD]));               // SET_BAUDRATE
+    await ctl(0x03, 0x0800);                                   // 8N1
+    await ctl(0x13, 0, new Uint8Array(16));                    // tanpa flow control
+    await ctl(0x07, 0x0300);                                   // DTR+RTS off, ESP32 tidak ter-reset
+    await ctl(0x12, 0x000F);                                   // bersihkan buffer
+
+    alive = true;
+    $('status').textContent = 'ONLINE ' + BAUD + ' 8N1';
+    $('btn').textContent = 'Putuskan';
+    say('[+] CP210x terhubung. Ketik help lalu Enter.');
+    readLoop(dev);
+    cmd.focus();
+  }catch(e){
+    say('[!] ' + e.message, 'err');
+    await disconnect();
   }
 }
 
-async function connect() {
-  if (port) { await disconnect(); return; }
-  if (!("serial" in navigator)) {
-    log("Browser ini belum dukung Web Serial API. Pakai Chrome/Edge terbaru.");
-    return;
-  }
-  try {
-    port = await navigator.serial.requestPort();
-    await port.open({ baudRate: 115200 });
-    setConnected(true);
-    log("Terhubung ke device.");
-
-    const textEncoder = new TextEncoderStream();
-    textEncoder.readable.pipeTo(port.writable);
-    writer = textEncoder.writable.getWriter();
-
-    const textDecoder = new TextDecoderStream();
-    port.readable.pipeTo(textDecoder.writable);
-    reader = textDecoder.readable.getReader();
-
-    keepReading = true;
-    readLoop();
-  } catch (e) {
-    log("Gagal connect: " + e.message);
-    setConnected(false);
-  }
-}
-
-async function readLoop() {
-  try {
-    while (keepReading) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      if (value) {
-        terminal.textContent += value;
-        terminal.scrollTop = terminal.scrollHeight;
-      }
+async function readLoop(d){
+  const decoder = new TextDecoder();
+  try{
+    while (alive && dev === d){
+      const r = await d.transferIn(epIn, 4096);
+      if (r.status === 'stall') { await d.clearHalt('in', epIn); continue; }
+      if (r.data && r.data.byteLength)
+        print(decoder.decode(r.data, {stream:true}).replace(/\r/g, ''));
     }
-  } catch (e) {
-    log("Koneksi putus: " + e.message);
+  }catch(e){
+    if (alive && dev === d){ say('\n[!] Koneksi putus: ' + e.message, 'err'); disconnect(); }
   }
 }
 
-async function disconnect() {
-  keepReading = false;
-  try { await reader?.cancel(); } catch (e) {}
-  try { await writer?.close(); } catch (e) {}
-  try { await port?.close(); } catch (e) {}
-  port = null; writer = null; reader = null;
-  setConnected(false);
-  log("Disconnect.");
+async function disconnect(){
+  const d = dev; if (!d) return;
+  alive = false; dev = null;
+  try{ await d.close(); }catch(e){}
+  $('status').textContent = 'OFFLINE';
+  $('btn').textContent = 'Hubungkan';
+  say('[-] Terputus.');
 }
 
-connectBtn.addEventListener("click", connect);
-sendBtn.addEventListener("click", () => {
-  const cmd = cmdInput.value.trim();
-  if (cmd) { sendCommand(cmd); cmdInput.value = ""; }
-});
-cmdInput.addEventListener("keydown", (e) => {
-  if (e.key === "Enter") sendBtn.click();
-});
+async function send(line){
+  const local = line.trim().toLowerCase();
+  if (local === '/connect') return connect();
+  if (local === '/disconnect') return disconnect();
+  if (local === '/clear') return log.replaceChildren();
+  if (!dev) return say('Belum terhubung. Ketik /connect', 'err');
+  try{
+    if (local === '/reset'){
+      await ctl(0x07, 0x0302);                                 // EN low
+      await new Promise(r => setTimeout(r, 150));
+      await ctl(0x07, 0x0300);
+      return say('[*] ESP32 di-reset.');
+    }
+    say('> ' + line);
+    const r = await dev.transferOut(epOut, new TextEncoder().encode(line + '\n'));
+    if (r.status !== 'ok') say('[!] Gagal mengirim: ' + r.status, 'err');
+  }catch(e){ say('[!] ' + e.message, 'err'); }
+}
 
-COMMANDS.forEach(group => {
-  const section = document.createElement("div");
-  section.className = "category";
-  const h2 = document.createElement("h2");
-  h2.textContent = group.group;
-  section.appendChild(h2);
-  const grid = document.createElement("div");
-  grid.className = "btn-grid";
-  group.items.forEach(([label, cmd]) => {
-    const b = document.createElement("button");
-    b.textContent = label;
-    b.disabled = true;
-    b.addEventListener("click", () => sendCommand(cmd));
-    grid.appendChild(b);
-  });
-  section.appendChild(grid);
-  panel.appendChild(section);
+$('form').addEventListener('submit', e => {
+  e.preventDefault();
+  const line = cmd.value; cmd.value = '';
+  if (line) history.push(line);
+  pos = history.length;
+  send(line);
 });
+cmd.addEventListener('keydown', e => {
+  if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+  e.preventDefault();
+  pos = Math.max(0, Math.min(history.length, pos + (e.key === 'ArrowUp' ? -1 : 1)));
+  cmd.value = history[pos] || '';
+});
+$('btn').addEventListener('click', () => dev ? disconnect() : connect());
+if (navigator.usb) navigator.usb.addEventListener('disconnect', e => { if (e.device === dev) disconnect(); });
 
-setConnected(false);
+say('MARAUDER CLI // WebUSB CP210x');
+say('Perintah lokal: /connect /disconnect /reset /clear');
 </script>
 </body>
 </html>
